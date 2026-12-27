@@ -1,0 +1,291 @@
+<div class="page settings-page">
+  <app-page-header title="Settings" icon="settings" subtitle="Hotel details, financial rules, appearance and lookup lists.">
+    <a mat-flat-button color="primary" routerLink="/settings/backup"><mat-icon>backup</mat-icon> Data backup &amp; restore</a>
+  </app-page-header>
+
+  <div class="card flush">
+    <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
+      <!-- Hotel information -->
+      <mat-tab label="Hotel Information">
+        <form class="tab" [formGroup]="hotelForm" (ngSubmit)="saveHotel()">
+          <div class="logo-row">
+            <div class="logo-box">
+              @if (hotelForm.controls.logoDataUrl.value) {
+                <img [src]="hotelForm.controls.logoDataUrl.value" alt="Hotel logo" />
+              } @else {
+                <mat-icon>apartment</mat-icon>
+              }
+            </div>
+            <div>
+              <div class="logo-actions">
+                <label class="upload">
+                  <input type="file" accept="image/png,image/jpeg,image/webp" (change)="onLogo($event)" hidden />
+                  <span><mat-icon>upload</mat-icon>&nbsp;Upload logo</span>
+                </label>
+                @if (hotelForm.controls.logoDataUrl.value) {
+                  <button mat-button type="button" color="warn" (click)="removeLogo()">Remove</button>
+                }
+              </div>
+              <p class="muted small">PNG, JPEG or WebP, up to 300 KB. Used in the sidebar and on PDF reports.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <mat-form-field>
+              <mat-label>Hotel name</mat-label>
+              <input matInput formControlName="hotelName" required />
+              <mat-error>{{ err(hotelForm.controls.hotelName, 'Hotel name') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Contact number</mat-label>
+              <input matInput formControlName="phone" inputmode="tel" />
+              <mat-error>{{ err(hotelForm.controls.phone, 'Phone') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Email address</mat-label>
+              <input matInput type="email" formControlName="email" />
+              <mat-error>{{ err(hotelForm.controls.email, 'Email') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>GST number (optional)</mat-label>
+              <input matInput formControlName="gstNumber" maxlength="15" />
+              <mat-error>Enter a valid 15-character GSTIN.</mat-error>
+            </mat-form-field>
+            <mat-form-field class="full">
+              <mat-label>Hotel address</mat-label>
+              <textarea matInput rows="2" formControlName="address"></textarea>
+            </mat-form-field>
+          </div>
+          <div class="form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || hotelForm.pristine"><mat-icon>save</mat-icon> Save hotel information</button>
+          </div>
+        </form>
+      </mat-tab>
+
+      <!-- Financial settings -->
+      <mat-tab label="Financial">
+        <form class="tab" [formGroup]="financeForm" (ngSubmit)="saveFinance()">
+          <div class="form-grid">
+            <mat-form-field>
+              <mat-label>Currency</mat-label>
+              <mat-select formControlName="currency">
+                @for (c of currencies; track c.code) {
+                  <mat-option [value]="c.code">{{ c.label }}</mat-option>
+                }
+              </mat-select>
+              <mat-hint>Display only — amounts are not converted.</mat-hint>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Default tax percentage</mat-label>
+              <input matInput type="number" min="0" max="100" step="0.01" formControlName="taxPercent" />
+              <span matTextSuffix>%</span>
+              <mat-hint>Applied to new orders (e.g. 5% GST for restaurants).</mat-hint>
+              <mat-error>{{ err(financeForm.controls.taxPercent, 'Tax') }}</mat-error>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Default payment method</mat-label>
+              <mat-select formControlName="defaultPaymentMethod">
+                @for (m of methods; track m) {
+                  <mat-option [value]="m">{{ m }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Financial year starts in</mat-label>
+              <mat-select formControlName="financialYearStartMonth">
+                @for (m of months; track m; let i = $index) {
+                  <mat-option [value]="i + 1">{{ m }}</mat-option>
+                }
+              </mat-select>
+              <mat-hint>India: April.</mat-hint>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Date format</mat-label>
+              <mat-select formControlName="dateFormat">
+                @for (f of dateFormats; track f) {
+                  <mat-option [value]="f">{{ f }} — {{ formatDate(today, f) }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Opening cash balance</mat-label>
+              <span matTextPrefix>₹&nbsp;</span>
+              <input matInput type="number" step="0.01" formControlName="openingCashBalance" />
+              <mat-hint>Cash on hand before the first recorded transaction.</mat-hint>
+            </mat-form-field>
+          </div>
+          <div class="form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || financeForm.pristine"><mat-icon>save</mat-icon> Save financial settings</button>
+          </div>
+        </form>
+      </mat-tab>
+
+      <!-- Order & revenue rules -->
+      <mat-tab label="Revenue Rules">
+        <form class="tab" [formGroup]="rulesForm" (ngSubmit)="saveRules()">
+          <div class="rule">
+            <div>
+              <h4>When is an order counted as revenue?</h4>
+              <p class="muted">Cancelled orders are never revenue. Pending, In Preparation and Ready orders are never revenue.</p>
+            </div>
+            <mat-button-toggle-group formControlName="revenueRecognition">
+              <mat-button-toggle value="completed">When Completed</mat-button-toggle>
+              <mat-button-toggle value="completed-and-paid">When Completed and fully Paid</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+          <div class="rule">
+            <div>
+              <h4>Deduct refunds from revenue</h4>
+              <p class="muted">Refunds on recognized orders reduce revenue. Refunds always reduce cash, whatever this setting.</p>
+            </div>
+            <mat-slide-toggle formControlName="deductRefundsFromRevenue"></mat-slide-toggle>
+          </div>
+          <div class="rule">
+            <div>
+              <h4>Mark orders fully paid when completed</h4>
+              <p class="muted">For counters where every completed order is settled. Unpaid / partially paid orders become Paid on completion.</p>
+            </div>
+            <mat-slide-toggle formControlName="autoMarkPaidOnCompletion"></mat-slide-toggle>
+          </div>
+          <div class="form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || rulesForm.pristine"><mat-icon>save</mat-icon> Save rules</button>
+          </div>
+        </form>
+      </mat-tab>
+
+      <!-- Appearance & dashboard -->
+      <mat-tab label="Appearance">
+        <div class="tab">
+          <div class="rule">
+            <div>
+              <h4>Theme</h4>
+              <p class="muted">Stored on this device only.</p>
+            </div>
+            <mat-button-toggle-group [value]="prefs.theme()" (change)="prefs.theme.set($event.value)">
+              <mat-button-toggle value="light"><mat-icon>light_mode</mat-icon> Light</mat-button-toggle>
+              <mat-button-toggle value="dark"><mat-icon>dark_mode</mat-icon> Dark</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+          <div class="rule">
+            <div>
+              <h4>Collapsed sidebar</h4>
+              <p class="muted">Show icons only in the navigation.</p>
+            </div>
+            <mat-slide-toggle [checked]="prefs.sidebarCollapsed()" (change)="prefs.toggleSidebar()"></mat-slide-toggle>
+          </div>
+          <form [formGroup]="dashboardForm" (ngSubmit)="saveDashboard()">
+            <div class="form-section-title mt-16">Dashboard preferences</div>
+            <div class="form-grid">
+              <mat-form-field>
+                <mat-label>Default dashboard period</mat-label>
+                <mat-select formControlName="dashboardDefaultPeriod">
+                  <mat-option value="today">Today</mat-option>
+                  <mat-option value="this-week">This Week</mat-option>
+                  <mat-option value="this-month">This Month</mat-option>
+                  <mat-option value="this-year">This Year</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Months shown in trend charts</mat-label>
+                <input matInput type="number" min="3" max="36" formControlName="dashboardTrendMonths" />
+                <mat-error>Between 3 and 36.</mat-error>
+              </mat-form-field>
+            </div>
+            <div class="form-actions">
+              <button mat-flat-button color="primary" type="submit" [disabled]="saving() || dashboardForm.pristine"><mat-icon>save</mat-icon> Save preferences</button>
+            </div>
+          </form>
+        </div>
+      </mat-tab>
+
+      <!-- Categories & suppliers -->
+      <mat-tab label="Categories & Suppliers">
+        <div class="tab lists">
+          <div class="list-card">
+            <h4>Food purchase categories</h4>
+            <div class="add-row">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>New category</mat-label>
+                <input matInput [(ngModel)]="newCategory.food" (keydown.enter)="addCategory('food')" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="addCategory('food')"><mat-icon>add</mat-icon></button>
+            </div>
+            <mat-chip-set>
+              @for (c of foodCats(); track c.id) {
+                <mat-chip [removable]="true" (removed)="removeCategory(c)">
+                  {{ c.name }}
+                  <button matChipRemove [attr.aria-label]="'Remove ' + c.name"><mat-icon>cancel</mat-icon></button>
+                </mat-chip>
+              }
+            </mat-chip-set>
+          </div>
+          <div class="list-card">
+            <h4>Expense categories</h4>
+            <div class="add-row">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>New category</mat-label>
+                <input matInput [(ngModel)]="newCategory.expense" (keydown.enter)="addCategory('expense')" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="addCategory('expense')"><mat-icon>add</mat-icon></button>
+            </div>
+            <mat-chip-set>
+              @for (c of expenseCats(); track c.id) {
+                <mat-chip [removable]="true" (removed)="removeCategory(c)">
+                  {{ c.name }}
+                  <button matChipRemove [attr.aria-label]="'Remove ' + c.name"><mat-icon>cancel</mat-icon></button>
+                </mat-chip>
+              }
+            </mat-chip-set>
+          </div>
+          <div class="list-card">
+            <h4>Kitchen products</h4>
+            <p class="muted small">Learned automatically from purchases; add your own for quicker entry.</p>
+            <div class="add-row">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>New product</mat-label>
+                <input matInput [(ngModel)]="newCategory.product" (keydown.enter)="addCategory('product')" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="addCategory('product')"><mat-icon>add</mat-icon></button>
+            </div>
+            <mat-chip-set>
+              @for (c of productCats(); track c.id) {
+                <mat-chip [removable]="true" (removed)="removeCategory(c)">
+                  {{ c.name }}
+                  <button matChipRemove [attr.aria-label]="'Remove ' + c.name"><mat-icon>cancel</mat-icon></button>
+                </mat-chip>
+              } @empty {
+                <span class="muted small">No products yet.</span>
+              }
+            </mat-chip-set>
+          </div>
+          <div class="list-card">
+            <h4>Suppliers</h4>
+            <div class="add-row">
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Supplier name</mat-label>
+                <input matInput [ngModel]="newSupplier().name" (ngModelChange)="updateSupplierField('name', $event)" />
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic" class="phone">
+                <mat-label>Phone</mat-label>
+                <input matInput [ngModel]="newSupplier().phone" (ngModelChange)="updateSupplierField('phone', $event)" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="addSupplier()"><mat-icon>add</mat-icon></button>
+            </div>
+            <table class="simple-table">
+              <tbody>
+                @for (s of store.suppliers(); track s.id) {
+                  <tr>
+                    <td>{{ s.name }}</td>
+                    <td class="muted">{{ s.phone || '—' }}</td>
+                    <td class="end"><button mat-icon-button (click)="removeSupplier(s.id, s.name)" aria-label="Remove supplier"><mat-icon>delete_outline</mat-icon></button></td>
+                  </tr>
+                } @empty {
+                  <tr><td class="muted">Suppliers are added automatically when you record purchases.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </div>
+</div>

@@ -1,0 +1,231 @@
+<div class="page">
+  <app-page-header title="Dashboard" [subtitle]="'Financial performance · ' + rangeLabel()">
+    <app-period-selector
+      mode="toggle"
+      [selection]="selection()"
+      [presets]="['today', 'this-week', 'this-month', 'this-year', 'custom']"
+      (selectionChange)="selection.set($event)"
+    ></app-period-selector>
+  </app-page-header>
+
+  @if (!store.hasAnyData()) {
+    <div class="card mb-20 welcome">
+      <app-empty-state icon="rocket_launch" title="Welcome to your Hotel Finance Portal" message="Start by recording your initial investment, then add orders, food purchases and expenses. Every figure on this dashboard is calculated from your records.">
+        <a mat-flat-button color="primary" routerLink="/investments/new"><mat-icon>account_balance</mat-icon> Add investment</a>
+        <a mat-stroked-button routerLink="/orders/new"><mat-icon>receipt_long</mat-icon> Create order</a>
+        <a mat-stroked-button routerLink="/settings/backup"><mat-icon>science</mat-icon> Load demo data</a>
+      </app-empty-state>
+    </div>
+  }
+
+  <!-- A. Summary cards (selected period, compared with the previous period) -->
+  <div class="stats-grid">
+    <app-stat-card label="Total Investment" [value]="fmt(current().totalInvestment)" icon="account_balance" tone="purple" [change]="change().investment" hint="vs previous period" link="/investments" tooltip="Capital contributed. Not revenue, not an expense."></app-stat-card>
+    <app-stat-card label="Total Revenue" [value]="fmt(current().totalRevenue)" icon="trending_up" tone="success" [change]="change().revenue" hint="vs previous period" link="/sales" tooltip="Completed orders minus refunds."></app-stat-card>
+    <app-stat-card label="Total Expenses" [value]="fmt(current().operatingExpenses)" icon="trending_down" tone="danger" [change]="change().expenses" [higherIsBetter]="false" hint="Food + other" tooltip="Operating expenses = food purchases + other expenses."></app-stat-card>
+    <app-stat-card label="Food Material Expenses" [value]="fmt(current().foodExpenses)" icon="shopping_basket" tone="warning" [change]="change().food" [higherIsBetter]="false" hint="vs previous period" link="/purchases"></app-stat-card>
+    <app-stat-card label="Other Expenses" [value]="fmt(current().otherExpenses)" icon="payments" tone="warning" [change]="change().other" [higherIsBetter]="false" hint="vs previous period" link="/expenses"></app-stat-card>
+    <app-stat-card label="Net Profit" [value]="fmt(current().netProfit)" [icon]="current().netProfit >= 0 ? 'savings' : 'money_off'" [tone]="current().netProfit >= 0 ? 'success' : 'danger'" [negative]="current().netProfit < 0" [change]="change().profit" [hint]="'Margin ' + (current().profitMargin | pct)" link="/reports/profit-loss"></app-stat-card>
+    <app-stat-card label="Total Orders" [value]="current().orders.total + ''" icon="receipt_long" tone="secondary" [change]="change().orders" [hint]="current().orders.completed + ' completed · ' + current().orders.open + ' open'" link="/orders"></app-stat-card>
+    <app-stat-card label="Average Order Value" [value]="fmt(current().averageOrderValue)" icon="shopping_cart_checkout" tone="info" [change]="change().aov" hint="Recognized orders"></app-stat-card>
+  </div>
+
+  <!-- B + C. Overview (all time) and period summary -->
+  <div class="grid-2 mb-20">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Financial Overview</h3>
+          <div class="card-sub">All time, from every stored record</div>
+        </div>
+      </div>
+      <div class="kv-list">
+        <div class="kv"><span>Total investment</span><strong>{{ overall().totalInvestment | money }}</strong></div>
+        <div class="kv"><span>Total income (recognized revenue)</span><strong class="text-success">{{ overall().totalRevenue | money }}</strong></div>
+        <div class="kv"><span>Total sales billed (excl. cancelled)</span><strong>{{ overall().grossSales | money }}</strong></div>
+        <div class="kv"><span>Total purchases (food)</span><strong>{{ overall().foodExpenses | money }}</strong></div>
+        <div class="kv"><span>Total expenses (food + other)</span><strong class="text-danger">{{ overall().operatingExpenses | money }}</strong></div>
+        <div class="kv highlight">
+          <span>Net operating profit</span><strong [class.text-success]="overall().netProfit >= 0" [class.text-danger]="overall().netProfit < 0">{{ overall().netProfit | money }}</strong>
+        </div>
+        <div class="kv"><span>Profit margin</span><strong>{{ overall().profitMargin | pct }}</strong></div>
+        <div class="kv"><span>Cash collected from customers</span><strong>{{ overall().cashCollected | money }}</strong></div>
+        <div class="kv"><span>Net cash position (investment counted as cash out)</span><strong [class.text-danger]="cashPosition() < 0">{{ cashPosition() | money }}</strong></div>
+        <div class="kv"><span>Receivables / Payables</span><strong>{{ overall().receivables | money }} / {{ overall().payables | money }}</strong></div>
+      </div>
+      @if (recovery().invested > 0) {
+        <div class="recovery">
+          <div class="recovery-head">
+            <span>Investment recovered</span>
+            <strong [class.text-success]="recovery().recovered >= recovery().invested" [class.text-danger]="recovery().recovered < 0">{{ recovery().percent | pct }}</strong>
+          </div>
+          <div
+            class="recovery-track"
+            role="progressbar"
+            aria-label="Investment recovered"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="recoveryBar()"
+          >
+            <div class="recovery-fill" [style.width.%]="recoveryBar()"></div>
+          </div>
+          <div class="recovery-foot">
+            <span>{{ recovery().recovered | money }} back of {{ recovery().invested | money }}</span>
+            @if (recovery().remaining > 0) {
+              <span>{{ recovery().remaining | money }} still to recover</span>
+            } @else {
+              <span class="text-success">Fully recovered</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h3>Period Summary</h3>
+          <div class="card-sub">{{ rangeLabel() }}</div>
+        </div>
+        <a mat-button routerLink="/reports"><mat-icon>assessment</mat-icon> Full report</a>
+      </div>
+      <table class="simple-table">
+        <tbody>
+          <tr><td>Investment</td><td class="end">{{ current().totalInvestment | money }}</td></tr>
+          <tr><td>Revenue</td><td class="end text-success">{{ current().totalRevenue | money }}</td></tr>
+          <tr class="indent"><td>Food purchases</td><td class="end">{{ current().foodExpenses | money }}</td></tr>
+          <tr class="indent"><td>Other expenses</td><td class="end">{{ current().otherExpenses | money }}</td></tr>
+          <tr><td>Total operating expenses</td><td class="end text-danger">{{ current().operatingExpenses | money }}</td></tr>
+          <tr class="total">
+            <td>{{ current().netProfit >= 0 ? 'Profit' : 'Loss' }}</td>
+            <td class="end" [class.text-success]="current().netProfit >= 0" [class.text-danger]="current().netProfit < 0">{{ current().netProfit | money }}</td>
+          </tr>
+          <tr><td>Profit margin</td><td class="end">{{ current().profitMargin | pct }}</td></tr>
+          <tr><td>Number of orders</td><td class="end">{{ current().orders.total }} ({{ current().orders.completed }} completed, {{ current().orders.cancelled }} cancelled)</td></tr>
+          <tr><td>Cash collected</td><td class="end">{{ current().cashCollected | money }}</td></tr>
+          <tr><td>Net cash flow</td><td class="end" [class.text-danger]="current().cashFlow.net < 0">{{ current().cashFlow.net | money }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- D. Charts -->
+  <div class="grid-2 mb-20">
+    <div class="card">
+      <div class="card-header"><div><h3>Daily Sales Trend</h3><div class="card-sub">Recognized revenue, last 30 days</div></div></div>
+      <app-chart [config]="dailySalesChart()" [height]="280" [empty]="!overall().totalRevenue" ariaLabel="Daily sales trend"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Monthly Revenue Trend</h3><div class="card-sub">Last {{ store.settings().dashboardTrendMonths }} months</div></div></div>
+      <app-chart [config]="monthlyRevenueChart()" [height]="280" [empty]="!overall().totalRevenue" ariaLabel="Monthly revenue trend"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Monthly Expense Trend</h3><div class="card-sub">Food purchases and other expenses</div></div></div>
+      <app-chart [config]="monthlyExpenseChart()" [height]="280" [empty]="!overall().operatingExpenses" ariaLabel="Monthly expense trend"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Profit &amp; Loss Analysis</h3><div class="card-sub">Revenue vs operating expenses, with net profit</div></div></div>
+      <app-chart [config]="profitLossChart()" [height]="280" [empty]="!overall().totalRevenue && !overall().operatingExpenses" ariaLabel="Profit and loss by month"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Investment Growth</h3><div class="card-sub">Cumulative capital invested</div></div></div>
+      <app-chart [config]="investmentChart()" [height]="280" [empty]="!overall().totalInvestment" ariaLabel="Investment growth"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Food Purchase Analysis</h3><div class="card-sub">By category · {{ rangeLabel() }}</div></div></div>
+      <app-chart [config]="foodChart()" [height]="280" [empty]="!foodBreakdown().length" ariaLabel="Food purchases by category"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Expense Category Distribution</h3><div class="card-sub">{{ rangeLabel() }}</div></div></div>
+      <app-chart [config]="expenseChart()" [height]="280" [empty]="!expenseDistribution().length" ariaLabel="Expense distribution by category"></app-chart>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3>Order Statistics</h3><div class="card-sub">By status · {{ rangeLabel() }}</div></div></div>
+      <app-chart [config]="orderChart()" [height]="280" [empty]="!current().orders.total" ariaLabel="Orders by status"></app-chart>
+    </div>
+  </div>
+
+  <!-- E. Recent activity -->
+  <div class="card flush mb-20">
+    <div class="card-header"><h3>Recent Activities</h3></div>
+    <mat-tab-group animationDuration="150ms" mat-stretch-tabs="false">
+      <mat-tab label="Orders">
+        <div class="activity">
+          @for (o of recentOrders(); track o.id) {
+            <a class="row" [routerLink]="['/orders', o.id]">
+              <span class="ic tone-blue"><mat-icon>receipt_long</mat-icon></span>
+              <span class="main"><strong>{{ o.customerName || 'Walk-in' }}</strong><small>{{ o.id }} · {{ o.date | appDate }} · {{ o.items.length }} item(s)</small></span>
+              <app-status-badge [status]="o.status"></app-status-badge>
+              <span class="amt">{{ o.total | money }}</span>
+            </a>
+          } @empty {
+            <app-empty-state [compact]="true" icon="receipt_long" title="No orders yet"></app-empty-state>
+          }
+          <a class="view-all" routerLink="/orders">View all orders <mat-icon>arrow_forward</mat-icon></a>
+        </div>
+      </mat-tab>
+      <mat-tab label="Investments">
+        <div class="activity">
+          @for (i of recentInvestments(); track i.id) {
+            <a class="row" [routerLink]="['/investments', i.id]">
+              <span class="ic tone-purple"><mat-icon>account_balance</mat-icon></span>
+              <span class="main"><strong>{{ i.investorName }}</strong><small>{{ i.type }} · {{ i.date | appDate }}</small></span>
+              <app-status-badge [status]="i.status"></app-status-badge>
+              <span class="amt">{{ i.amount | money }}</span>
+            </a>
+          } @empty {
+            <app-empty-state [compact]="true" icon="account_balance" title="No investments yet"></app-empty-state>
+          }
+          <a class="view-all" routerLink="/investments">View all investments <mat-icon>arrow_forward</mat-icon></a>
+        </div>
+      </mat-tab>
+      <mat-tab label="Food Purchases">
+        <div class="activity">
+          @for (p of recentPurchases(); track p.id) {
+            <a class="row" [routerLink]="['/purchases', p.id]">
+              <span class="ic tone-orange"><mat-icon>shopping_basket</mat-icon></span>
+              <span class="main"><strong>{{ p.productName }}</strong><small>{{ p.category }} · {{ p.quantity }} {{ p.unit }} · {{ p.date | appDate }}</small></span>
+              <app-status-badge [status]="p.paymentStatus"></app-status-badge>
+              <span class="amt">{{ p.totalAmount | money }}</span>
+            </a>
+          } @empty {
+            <app-empty-state [compact]="true" icon="shopping_basket" title="No purchases yet"></app-empty-state>
+          }
+          <a class="view-all" routerLink="/purchases">View all purchases <mat-icon>arrow_forward</mat-icon></a>
+        </div>
+      </mat-tab>
+      <mat-tab label="Expenses">
+        <div class="activity">
+          @for (e of recentExpenses(); track e.id) {
+            <a class="row" [routerLink]="['/expenses', e.id]">
+              <span class="ic tone-red"><mat-icon>payments</mat-icon></span>
+              <span class="main"><strong>{{ e.title }}</strong><small>{{ e.category }} · {{ e.date | appDate }}</small></span>
+              <app-status-badge [status]="e.paymentStatus"></app-status-badge>
+              <span class="amt">{{ e.amount | money }}</span>
+            </a>
+          } @empty {
+            <app-empty-state [compact]="true" icon="payments" title="No expenses yet"></app-empty-state>
+          }
+          <a class="view-all" routerLink="/expenses">View all expenses <mat-icon>arrow_forward</mat-icon></a>
+        </div>
+      </mat-tab>
+      <mat-tab label="Transactions">
+        <div class="activity">
+          @for (t of recentTransactions(); track t.id) {
+            <div class="row">
+              <span class="ic" [class.tone-green]="t.credit > 0" [class.tone-red]="t.debit > 0"><mat-icon>{{ t.credit > 0 ? 'south_west' : 'north_east' }}</mat-icon></span>
+              <span class="main"><strong>{{ t.description }}</strong><small>{{ t.type }} · {{ t.date | appDate }}</small></span>
+              <app-status-badge [status]="t.paymentStatus"></app-status-badge>
+              <span class="amt" [class.text-success]="t.credit > 0" [class.text-danger]="t.debit > 0">{{ t.credit > 0 ? '+' : '−' }}{{ t.credit || t.debit | money }}</span>
+            </div>
+          } @empty {
+            <app-empty-state [compact]="true" icon="swap_horiz" title="No transactions yet"></app-empty-state>
+          }
+          <a class="view-all" routerLink="/transactions">View all transactions <mat-icon>arrow_forward</mat-icon></a>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  </div>
+
+  <app-financial-definitions></app-financial-definitions>
+</div>
